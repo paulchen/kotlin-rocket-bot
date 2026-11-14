@@ -19,8 +19,10 @@ import org.ktorm.dsl.select
 import org.ktorm.entity.add
 import org.ktorm.entity.find
 import org.ktorm.entity.removeIf
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
+import java.time.temporal.TemporalAdjusters
 
 data class MessageParts(val targetUsername: String, val subject: String, val timespec: String)
 
@@ -102,7 +104,7 @@ class RemindPlugin : AbstractPlugin(), Logging {
     }
 
     fun splitRemindMessage(message: EventHandler.Message): MessageParts {
-        // !remind <user> about <subject> (at|in|every|daily at)
+        // !remind <user> about <subject> (at|in|every|daily at|weekly on <weekday> at)
         val aboutPos = message.message.indexOf(" about ", 8)
         var timespecPos = listOf(" at ", " in ", " every ")
             .maxOfOrNull { message.message.lastIndexOf(it) }!!
@@ -110,6 +112,11 @@ class RemindPlugin : AbstractPlugin(), Logging {
         val dailyPos = message.message.lastIndexOf(" daily at ")
         if (dailyPos >= 0 && timespecPos == dailyPos + " daily".length) {
             timespecPos = dailyPos
+        }
+        // Keep "weekly on <weekday> at" together as well.
+        val weeklyPos = message.message.lastIndexOf(" weekly on ")
+        if (weeklyPos >= 0 && timespecPos == message.message.indexOf(" at ", weeklyPos)) {
+            timespecPos = weeklyPos
         }
         if (aboutPos < 9 || timespecPos == -1) {
             throw RemindException("Invalid format of input")
@@ -135,6 +142,9 @@ class RemindPlugin : AbstractPlugin(), Logging {
         else if (timespecString.startsWith("daily at ")) {
             parseDailyTimespec(timespecString.substring(9), referenceTime)
         }
+        else if (timespecString.startsWith("weekly on ")) {
+            parseWeeklyTimespec(timespecString.substring(10), referenceTime)
+        }
         else if (timespecString.startsWith("every")) {
             parseEveryTimespec(timespecString.substring(6), referenceTime)
         }
@@ -158,6 +168,29 @@ class RemindPlugin : AbstractPlugin(), Logging {
         }
         val parsed = parseAtTimespec(timespecString, referenceTime) ?: return null
         return Timespec(parsed.nextNotification, 1L, TimeUnit.DAY)
+    }
+
+    private fun parseWeeklyTimespec(timespecString: String, referenceTime: LocalDateTime): Timespec? {
+        val match = """([a-zA-Z]+) at ([0-9]{1,2}:[0-9]{2}(:[0-9]{2})?)""".toRegex()
+            .matchEntire(timespecString) ?: return null
+        val weekdayString = match.groupValues[1]
+        val timeString = match.groupValues[2]
+        val weekday = DayOfWeek.entries.find {
+            it.name.equals(weekdayString, ignoreCase = true) ||
+                it.name.take(3).equals(weekdayString, ignoreCase = true)
+        } ?: return null
+
+        // Start with the most recent weekday so overflow can still fire this week:
+        // on Wednesday at 02:00, Tuesday 28:00 means Wednesday at 04:00.
+        val date = referenceTime.toLocalDate().with(TemporalAdjusters.previousOrSame(weekday))
+        val parsed = parseAtTimespec("$date $timeString", referenceTime) ?: return null
+        val nextNotification = if (parsed.nextNotification.isBefore(referenceTime)) {
+            parsed.nextNotification.plusWeeks(1)
+        }
+        else {
+            parsed.nextNotification
+        }
+        return Timespec(nextNotification, 1L, TimeUnit.WEEK)
     }
 
     private fun parseInTimespec(timespecString: String, referenceTime: LocalDateTime): Timespec? {
@@ -205,7 +238,9 @@ class RemindPlugin : AbstractPlugin(), Logging {
             "- an absolute date/time, e.g. `at 13:37`\n" +
             "- a time period, e.g. `in 42 hours`\n" +
             "- an interval, e.g. `every 30 seconds`\n" +
-            "- a daily time, e.g. `daily at 13:37` (formats: `H:mm` or `H:mm:ss`)\n"
+            "- a daily time, e.g. `daily at 13:37` (formats: `H:mm` or `H:mm:ss`)\n" +
+            "- a weekly time, e.g. `weekly on Tue at 13:37` (formats: `H:mm` or `H:mm:ss`; " +
+            "English weekday names such as `Tuesday` or three-letter abbreviations such as `Tue`, case-insensitive)\n"
         )
         "unremind" -> listOf("`!unremind` cancels a reminder that was created using `!remind`.")
         else -> emptyList()
