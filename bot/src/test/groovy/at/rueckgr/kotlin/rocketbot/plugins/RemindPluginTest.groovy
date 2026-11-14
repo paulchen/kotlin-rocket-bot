@@ -22,11 +22,55 @@ class RemindPluginTest extends Specification {
             result.timespec == timespec
 
         where:
-            message                                       | username | subject            | timespec
-            "!remind abc about def in 10min"              | "abc"    | "def"              | "in 10min"
-            "!remind abc about xyz about qwertz in 10min" | "abc"    | "xyz about qwertz" | "in 10min"
-            "!remind abc about def in xyz in 10min"       | "abc"    | "def in xyz"       | "in 10min"
-            "!remind about about about in in 10min"       | "about"  | "about in"         | "in 10min"
+            message                                                          | username | subject                           | timespec
+            "!remind abc about def in 10min"                                 | "abc"    | "def"                             | "in 10min"
+            "!remind abc about xyz about qwertz in 10min"                    | "abc"    | "xyz about qwertz"                | "in 10min"
+            "!remind abc about def in xyz in 10min"                          | "abc"    | "def in xyz"                      | "in 10min"
+            "!remind about about about in in 10min"                          | "about"  | "about in"                        | "in 10min"
+            "!remind me about lunch daily at 12:00"                          | "me"     | "lunch"                           | "daily at 12:00"
+            "!remind me about lunch daily at 4:00:30"                        | "me"     | "lunch"                           | "daily at 4:00:30"
+            "!remind me about work at home in peace every day daily at 9:00" | "me"     | "work at home in peace every day" | "daily at 9:00"
+            "!remind me about daily news at 12:00"                           | "me"     | "daily news"                      | "at 12:00"
+            "!remind me about daily at noon daily at 12:00"                  | "me"     | "daily at noon"                   | "daily at 12:00"
+            "!remind abc about lunch at 12:00"                               | "abc"    | "lunch"                           | "at 12:00"
+            "!remind me about breakfast at 4:00:30"                          | "me"     | "breakfast"                       | "at 4:00:30"
+            "!remind abc about meeting at 2026-11-15 13:37"                  | "abc"    | "meeting"                         | "at 2026-11-15 13:37"
+            "!remind me about work at home at 18:00"                         | "me"     | "work at home"                    | "at 18:00"
+            "!remind me about check in every day at 9:00"                    | "me"     | "check in every day"              | "at 9:00"
+            "!remind abc about stretch every 30 seconds"                     | "abc"    | "stretch"                         | "every 30 seconds"
+            "!remind me about break every 25min"                             | "me"     | "break"                           | "every 25min"
+            "!remind abc about backup every 1 day"                           | "abc"    | "backup"                          | "every 1 day"
+            "!remind me about check every room every 2 hours"                | "me"     | "check every room"                | "every 2 hours"
+            "!remind me about work at home in peace every 3 days"            | "me"     | "work at home in peace"           | "every 3 days"
+    }
+
+    def testParseDailyTimespec(time, referenceTime, expected) {
+        when:
+            def result = new RemindPlugin().parseTimespec("daily at " + time, referenceTime)
+
+        then:
+            result.nextNotification == expected
+            result.nextNotification == new RemindPlugin().parseTimespec("at " + time, referenceTime).nextNotification
+            result.notifyInterval == 1L
+            result.notifyUnit == TimeUnit.DAY
+
+        where:
+            time       | referenceTime                            | expected
+            "18:30"    | LocalDateTime.of(2026, 11, 15, 12, 0)    | LocalDateTime.of(2026, 11, 15, 18, 30)
+            "4:00:30"  | LocalDateTime.of(2026, 11, 15, 12, 0)    | LocalDateTime.of(2026, 11, 16, 4, 0, 30)
+            "12:00"    | LocalDateTime.of(2026, 11, 15, 12, 0)    | LocalDateTime.of(2026, 11, 15, 12, 0)
+            "12:00"    | LocalDateTime.of(2026, 11, 15, 12, 0, 1) | LocalDateTime.of(2026, 11, 16, 12, 0)
+            "0:00"     | LocalDateTime.of(2026, 12, 31, 23, 59)   | LocalDateTime.of(2027, 1, 1, 0, 0)
+            "28:00"    | LocalDateTime.of(2026, 11, 15, 2, 0)     | LocalDateTime.of(2026, 11, 15, 4, 0)
+            "28:00"    | LocalDateTime.of(2026, 11, 15, 17, 0)    | LocalDateTime.of(2026, 11, 16, 4, 0)
+            "23:90"    | LocalDateTime.of(2026, 11, 15, 1, 0)     | LocalDateTime.of(2026, 11, 16, 0, 30)
+            "23:59:90" | LocalDateTime.of(2026, 11, 15, 1, 0)     | LocalDateTime.of(2026, 11, 16, 0, 0, 30)
+    }
+
+    def testDailyReminderHelp() {
+        expect:
+            new RemindPlugin().getHelp("remind").join("\n").contains("daily at 13:37")
+            new RemindPlugin().getHelp("remind").join("\n").contains("H:mm:ss")
     }
 
     def testSplitRemindMessageFailure(message) {
@@ -42,15 +86,15 @@ class RemindPluginTest extends Specification {
             e.message == "Invalid format of input"
 
         where:
-            message                    |_
-            "wtf"                      |_
-            "!remind abc"              |_
-            "!remind abc about x"      |_
-            "!remind abc in 10min"     |_
-            "about x in 10min"         |_
-            "!remind about in"         |_
-            "!remind x about in"       |_
-            "!remind about x in 10min" |_
+            message                    | _
+            "wtf"                      | _
+            "!remind abc"              | _
+            "!remind abc about x"      | _
+            "!remind abc in 10min"     | _
+            "about x in 10min"         | _
+            "!remind about in"         | _
+            "!remind x about in"       | _
+            "!remind about x in 10min" | _
 
     }
 
@@ -88,15 +132,25 @@ class RemindPluginTest extends Specification {
             timespec == null
 
         where:
-            input           |_
-            "wtf"           |_
-            "in 10 wtf"     |_
-            "in xy"         |_
-            "in 0h"         |_
-            "every 10 foo"  |_
-            "every asdf"    |_
-            "at xy"         |_
-            "at 12345"      |_
-            "at 2023-12"    |_
+            input                       | _
+            "daily at "                 | _
+            "daily at noon"             | _
+            "daily at 4:0"              | _
+            "daily at 4:00:0"           | _
+            "daily at 123:00"           | _
+            "daily at 2026-11-15"       | _
+            "daily at 2026-11-15 12:00" | _
+            "daily at 15.11. 12:00"     | _
+            "daily at 12:00 extra"      | _
+            "daily 12:00"               | _
+            "wtf"                       | _
+            "in 10 wtf"                 | _
+            "in xy"                     | _
+            "in 0h"                     | _
+            "every 10 foo"              | _
+            "every asdf"                | _
+            "at xy"                     | _
+            "at 12345"                  | _
+            "at 2023-12"                | _
     }
 }

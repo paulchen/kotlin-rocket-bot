@@ -102,10 +102,15 @@ class RemindPlugin : AbstractPlugin(), Logging {
     }
 
     fun splitRemindMessage(message: EventHandler.Message): MessageParts {
-        // !remind <user> about <subject> (at|in|every)
+        // !remind <user> about <subject> (at|in|every|daily at)
         val aboutPos = message.message.indexOf(" about ", 8)
-        val timespecPos = listOf(" at ", " in ", " every ")
+        var timespecPos = listOf(" at ", " in ", " every ")
             .maxOfOrNull { message.message.lastIndexOf(it) }!!
+        // Keep "daily at" together instead of including "daily" in the subject.
+        val dailyPos = message.message.lastIndexOf(" daily at ")
+        if (dailyPos >= 0 && timespecPos == dailyPos + " daily".length) {
+            timespecPos = dailyPos
+        }
         if (aboutPos < 9 || timespecPos == -1) {
             throw RemindException("Invalid format of input")
         }
@@ -127,6 +132,9 @@ class RemindPlugin : AbstractPlugin(), Logging {
         else if (timespecString.startsWith("in")) {
             parseInTimespec(timespecString.substring(3), referenceTime)
         }
+        else if (timespecString.startsWith("daily at ")) {
+            parseDailyTimespec(timespecString.substring(9), referenceTime)
+        }
         else if (timespecString.startsWith("every")) {
             parseEveryTimespec(timespecString.substring(6), referenceTime)
         }
@@ -139,9 +147,17 @@ class RemindPlugin : AbstractPlugin(), Logging {
             val date = DateTimeParser().parse(timespecString, referenceTime) ?: return null
             return Timespec(date, null, null)
         }
-        catch (e: DateTimeParseException) {
+        catch (_: DateTimeParseException) {
             return null
         }
+    }
+
+    private fun parseDailyTimespec(timespecString: String, referenceTime: LocalDateTime): Timespec? {
+        if (!"""[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?""".toRegex().matches(timespecString)) {
+            return null
+        }
+        val parsed = parseAtTimespec(timespecString, referenceTime) ?: return null
+        return Timespec(parsed.nextNotification, 1L, TimeUnit.DAY)
     }
 
     private fun parseInTimespec(timespecString: String, referenceTime: LocalDateTime): Timespec? {
@@ -188,7 +204,8 @@ class RemindPlugin : AbstractPlugin(), Logging {
             "`<timespec>` can be\n" +
             "- an absolute date/time, e.g. `at 13:37`\n" +
             "- a time period, e.g. `in 42 hours`\n" +
-            "- an interval, e.g. `every 30 seconds`\n"
+            "- an interval, e.g. `every 30 seconds`\n" +
+            "- a daily time, e.g. `daily at 13:37` (formats: `H:mm` or `H:mm:ss`)\n"
         )
         "unremind" -> listOf("`!unremind` cancels a reminder that was created using `!remind`.")
         else -> emptyList()
