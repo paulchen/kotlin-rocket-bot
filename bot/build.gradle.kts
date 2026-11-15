@@ -19,7 +19,7 @@ plugins {
     id("org.openapi.generator") version "7.27.0"
     id("com.github.ben-manes.versions") version "0.54.0"
     id("jacoco")
-    id("org.sonarqube") version "7.5.0.8588"
+    id("org.sonarqube") version "7.6.0.18749"
 }
 
 tasks.named<com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask>("dependencyUpdates").configure {
@@ -64,7 +64,6 @@ dependencies {
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:$jacksonVersion")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:$jacksonVersion")
 
-    implementation("org.apache.commons:commons-lang3:3.21.0")
     implementation("org.apache.commons:commons-text:1.15.0")
     implementation("org.reflections:reflections:$reflectionsVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:${coroutinesVersion}")
@@ -84,8 +83,8 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:$okhttpVersion")
 
     testImplementation("org.jetbrains.kotlin:kotlin-test:$kotlinVersion")
-    testImplementation("org.apache.groovy:groovy-all:5.1.1")
-    testImplementation("org.spockframework:spock-core:2.4-groovy-5.0")
+    testImplementation("org.apache.groovy:groovy-all:6.0.0")
+    testImplementation("org.spockframework:spock-core:2.5-groovy-6.0")
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testImplementation("com.squareup.okhttp3:mockwebserver:$okhttpVersion")
     testImplementation("commons-io:commons-io:2.22.0")
