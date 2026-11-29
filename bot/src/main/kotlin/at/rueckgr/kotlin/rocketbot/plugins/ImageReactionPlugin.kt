@@ -45,7 +45,7 @@ class ImageReactionPlugin : AbstractPlugin(), Logging {
                         PngTextReader.forEachText(downloaded.path) { keyword, text ->
                             if (isJson(text)) {
                                 logger().info("PNG text {}: {}", keyword, text)
-                                reactions.addAll(requestReactions(client, endpoint, text))
+                                reactions.addAll(requestReactions(client, endpoint, keyword, text))
                             }
                         }
                     }
@@ -67,10 +67,11 @@ class ImageReactionPlugin : AbstractPlugin(), Logging {
         return emptyList()
     }
 
-    private fun requestReactions(client: HttpClient, endpoint: String, json: String): List<String> =
+    private fun requestReactions(client: HttpClient, endpoint: String, keyword: String, json: String): List<String> =
         try {
             runBlocking {
                 val response = client.post(endpoint) {
+                    url.parameters["keyword"] = keyword
                     contentType(ContentType.Application.Json)
                     setBody(json)
                 }
