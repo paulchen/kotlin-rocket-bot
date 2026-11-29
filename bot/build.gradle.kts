@@ -86,6 +86,8 @@ dependencies {
     testImplementation("org.apache.groovy:groovy-all:6.0.0")
     testImplementation("org.spockframework:spock-core:2.5-groovy-6.0")
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testImplementation("io.ktor:ktor-client-mock:$ktorVersion")
+    testImplementation("org.apache.logging.log4j:log4j-core:2.26.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:$okhttpVersion")
     testImplementation("commons-io:commons-io:2.22.0")
     testImplementation("org.ktorm:ktorm-support-mysql:$ktormVersion")

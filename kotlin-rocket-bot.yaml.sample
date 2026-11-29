@@ -46,6 +46,8 @@ plugins:
     holidayCountry: at
   seriousMode:
     duration: 3600
+  imageReaction:
+    endpoint: null
 
 webservice:
   users:

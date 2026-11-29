@@ -10,7 +10,7 @@ import java.time.LocalDateTime
 class RemindPluginTest extends Specification {
     def testSplitRemindMessageSuccess(message, username, subject, timespec) {
         given:
-            def messageObject = new EventHandler.Message(message, false)
+            def messageObject = new EventHandler.Message("test-message", message, false)
             def plugin = new RemindPlugin()
 
         when:
@@ -86,7 +86,7 @@ class RemindPluginTest extends Specification {
 
     def testSplitRemindMessageFailure(message) {
         given:
-            def messageObject = new EventHandler.Message(message, false)
+            def messageObject = new EventHandler.Message("test-message", message, false)
             def plugin = new RemindPlugin()
 
         when:
