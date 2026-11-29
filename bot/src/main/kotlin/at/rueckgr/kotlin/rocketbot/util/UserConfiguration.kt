@@ -27,7 +27,7 @@ data class PluginsConfiguration(
     val soccer: SoccerPluginConfiguration?,
     val tumbleweed: TumbleweedPluginConfiguration?,
     val seriousMode: SeriousModePluginConfiguration?,
-    val imageReaction: ImageReactionPluginConfiguration?
+    val reaction: ReactionPluginConfiguration?
 )
 
 data class SimpleReplyPluginConfiguration(
@@ -80,8 +80,9 @@ data class SeriousModePluginConfiguration(
     val duration: Long?
 )
 
-data class ImageReactionPluginConfiguration(
-    val endpoint: String?
+data class ReactionPluginConfiguration(
+    val imageEndpoint: String?,
+    val textEndpoint: String?
 )
 
 data class WebserviceConfiguration(

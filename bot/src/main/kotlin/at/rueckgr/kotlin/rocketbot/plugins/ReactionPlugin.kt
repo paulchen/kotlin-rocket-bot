@@ -23,29 +23,39 @@ import io.ktor.http.isSuccess
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.runBlocking
 
-class ImageReactionPlugin : AbstractPlugin(), Logging {
-    private val jsonReader = ObjectMapper().reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+class ReactionPlugin : AbstractPlugin(), Logging {
+    private val jsonMapper = ObjectMapper()
+    private val jsonReader = jsonMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 
     override fun getCommands(): List<String> = emptyList()
 
     override fun handle(channel: EventHandler.Channel, user: EventHandler.User, message: EventHandler.Message): List<OutgoingMessage> {
-        val endpoint = ConfigurationProvider.getConfiguration().plugins?.imageReaction?.endpoint ?: return emptyList()
+        val configuration = ConfigurationProvider.getConfiguration().plugins?.reaction ?: return emptyList()
+        val textEndpoint = configuration.textEndpoint?.takeIf { message.message.isNotBlank() }
+        val imageEndpoint = configuration.imageEndpoint
         // imageUrl links to the thumbnail. Use titleLink to download the original.
-        val attachmentUrls = message.attachments.mapNotNull { it.titleLink }
-        if (attachmentUrls.isEmpty()) {
+        val attachmentUrls = if (imageEndpoint != null) message.attachments.mapNotNull { it.titleLink } else emptyList()
+        if (textEndpoint == null && attachmentUrls.isEmpty()) {
             return emptyList()
         }
 
         val reactions = mutableSetOf<String>()
-        val attachmentDownloadService = AttachmentDownloadService()
         HttpClient(CIO) { followRedirects = false }.use { client ->
+            if (textEndpoint != null) {
+                val json = jsonMapper.writeValueAsString(mapOf("text" to message.message, "username" to user.username))
+                reactions.addAll(requestReactions(client, textEndpoint, json))
+            }
+            if (imageEndpoint == null || attachmentUrls.isEmpty()) {
+                return@use
+            }
+            val attachmentDownloadService = AttachmentDownloadService()
             for (attachmentUrl in attachmentUrls) {
                 try {
                     attachmentDownloadService.download(attachmentUrl).use { downloaded ->
                         PngTextReader.forEachText(downloaded.path) { keyword, text ->
                             if (isJson(text)) {
                                 logger().info("PNG text {}: {}", keyword, text)
-                                reactions.addAll(requestReactions(client, endpoint, keyword, text))
+                                reactions.addAll(requestReactions(client, imageEndpoint, text, keyword))
                             }
                         }
                     }
@@ -67,11 +77,13 @@ class ImageReactionPlugin : AbstractPlugin(), Logging {
         return emptyList()
     }
 
-    private fun requestReactions(client: HttpClient, endpoint: String, keyword: String, json: String): List<String> =
+    private fun requestReactions(client: HttpClient, endpoint: String, json: String, keyword: String? = null): List<String> =
         try {
             runBlocking {
                 val response = client.post(endpoint) {
-                    url.parameters["keyword"] = keyword
+                    if (keyword != null) {
+                        url.parameters["keyword"] = keyword
+                    }
                     contentType(ContentType.Application.Json)
                     setBody(json)
                 }
