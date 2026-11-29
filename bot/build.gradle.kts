@@ -4,7 +4,7 @@ import java.nio.file.Files
 
 val reflectionsVersion = "0.10.2"
 val coroutinesVersion = "1.11.0"
-val ktorVersion = "3.6.1"
+val ktorVersion = "3.6.2"
 val jacksonVersion = "2.23.0"
 val ktormVersion = "4.2.1"
 val kotlinVersion = "2.4.21"
@@ -16,7 +16,7 @@ plugins {
     kotlin("plugin.serialization") version "2.4.21"
     application
     groovy
-    id("org.openapi.generator") version "7.27.0"
+    id("org.openapi.generator") version "7.28.0"
     id("com.github.ben-manes.versions") version "0.54.0"
     id("jacoco")
     id("org.sonarqube") version "7.6.0.18749"
@@ -69,7 +69,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:${coroutinesVersion}")
     implementation("at.favre.lib:bcrypt:0.10.2")
 
-    implementation("org.postgresql:postgresql:42.7.14")
+    implementation("org.postgresql:postgresql:42.7.15")
     implementation("com.kohlschutter.junixsocket:junixsocket-core:2.11.1")
     implementation("org.ktorm:ktorm-core:$ktormVersion")
     implementation("org.ktorm:ktorm-support-postgresql:$ktormVersion")
