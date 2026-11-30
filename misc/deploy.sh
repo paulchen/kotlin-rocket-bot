@@ -3,11 +3,6 @@
 DIRECTORY=`dirname "$0"`
 cd "$DIRECTORY/.."
 
-if [ ! -d ../kotlin-rocket-lib/ ]; then
-	echo kotlin-rocket-lib not found
-	exit 1
-fi
-
 DEPLOY_HASH=`sha256sum misc/deploy.sh`
 git pull || exit 3
 if [ "$DEPLOY_HASH" != "`sha256sum misc/deploy.sh`" ]; then
