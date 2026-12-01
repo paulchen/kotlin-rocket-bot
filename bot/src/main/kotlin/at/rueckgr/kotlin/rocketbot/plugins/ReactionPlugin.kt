@@ -118,5 +118,7 @@ class ReactionPlugin : AbstractPlugin(), Logging {
 
     override fun getProblems(): List<String> = emptyList()
 
+    override fun handleBotMessages() = true
+
     override fun runInSeriousMode() = false
 }
