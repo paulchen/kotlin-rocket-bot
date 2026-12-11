@@ -7,6 +7,7 @@ import at.rueckgr.kotlin.rocketbot.OutgoingMessage
 import at.rueckgr.kotlin.rocketbot.util.ConfigurationProvider
 import at.rueckgr.kotlin.rocketbot.util.Logging
 import at.rueckgr.kotlin.rocketbot.util.PngTextReader
+import at.rueckgr.kotlin.rocketbot.util.ReactionPluginConfiguration
 import at.rueckgr.kotlin.rocketbot.util.RestApiClient
 import at.rueckgr.kotlin.rocketbot.util.logger
 import com.fasterxml.jackson.core.JsonProcessingException
@@ -14,6 +15,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -22,6 +25,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.runBlocking
+
+private const val REACTION_REQUEST_TIMEOUT_MILLIS = 5_000L
 
 class ReactionPlugin : AbstractPlugin(), Logging {
     private val jsonMapper = ObjectMapper()
@@ -40,7 +45,7 @@ class ReactionPlugin : AbstractPlugin(), Logging {
         }
 
         val reactions = mutableSetOf<String>()
-        HttpClient(CIO) { followRedirects = false }.use { client ->
+        createClient().use { client ->
             if (textEndpoint != null) {
                 val json = jsonMapper.writeValueAsString(mapOf("text" to message.message, "username" to user.username))
                 reactions.addAll(requestReactions(client, textEndpoint, json))
@@ -79,6 +84,28 @@ class ReactionPlugin : AbstractPlugin(), Logging {
 
     private fun requestReactions(client: HttpClient, endpoint: String, json: String, keyword: String? = null): List<String> =
         try {
+            fetchReactions(client, endpoint, json, keyword)
+        }
+        catch (e: CancellationException) {
+            throw e
+        }
+        catch (e: InterruptedException) {
+            throw e
+        }
+        catch (e: Exception) {
+            logger().warn("Could not get reactions from the configured endpoint", e)
+            emptyList()
+        }
+
+    private fun createClient() = HttpClient(CIO) {
+        followRedirects = false
+        install(HttpTimeout) {
+            requestTimeoutMillis = REACTION_REQUEST_TIMEOUT_MILLIS
+        }
+    }
+
+    private fun fetchReactions(client: HttpClient, endpoint: String, json: String, keyword: String?): List<String> =
+        try {
             runBlocking {
                 val response = client.post(endpoint) {
                     if (keyword != null) {
@@ -95,15 +122,8 @@ class ReactionPlugin : AbstractPlugin(), Logging {
                 names.map { it.textValue() }
             }
         }
-        catch (e: CancellationException) {
-            throw e
-        }
-        catch (e: InterruptedException) {
-            throw e
-        }
-        catch (e: Exception) {
-            logger().warn("Could not get reactions from the configured endpoint", e)
-            emptyList()
+        catch (e: HttpRequestTimeoutException) {
+            throw IllegalStateException("timed out after $REACTION_REQUEST_TIMEOUT_MILLIS ms", e)
         }
 
     private fun isJson(text: String): Boolean =
@@ -116,7 +136,54 @@ class ReactionPlugin : AbstractPlugin(), Logging {
 
     override fun getHelp(command: String): List<String> = emptyList()
 
-    override fun getProblems(): List<String> = emptyList()
+    override fun getProblems(): List<String> =
+        getProblems(ConfigurationProvider.getConfiguration().plugins?.reaction)
+
+    internal fun getProblems(configuration: ReactionPluginConfiguration?): List<String> {
+        configuration ?: return emptyList()
+        val textEndpoint = configuration.textEndpoint
+        val imageEndpoint = configuration.imageEndpoint
+        if (textEndpoint == null && imageEndpoint == null) {
+            return emptyList()
+        }
+
+        return createClient().use { client ->
+            buildList {
+                if (textEndpoint != null) {
+                    checkEndpoint(client, "textEndpoint", textEndpoint, """{"text":"Health check","username":"health-check"}""")
+                        ?.let { add(it) }
+                }
+                if (imageEndpoint != null) {
+                    checkEndpoint(client, "imageEndpoint", imageEndpoint, """{"healthCheck":true}""", keyword = "health-check")
+                        ?.let { add(it) }
+                }
+            }
+        }
+    }
+
+    private fun checkEndpoint(
+        client: HttpClient,
+        endpointName: String,
+        endpoint: String,
+        json: String,
+        keyword: String? = null,
+    ): String? =
+        try {
+            fetchReactions(client, endpoint, json, keyword)
+            null
+        }
+        catch (e: CancellationException) {
+            throw e
+        }
+        catch (e: InterruptedException) {
+            throw e
+        }
+        catch (_: JsonProcessingException) {
+            "$endpointName: invalid JSON response"
+        }
+        catch (e: Exception) {
+            "$endpointName: ${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
+        }
 
     override fun handleBotMessages() = true
 
