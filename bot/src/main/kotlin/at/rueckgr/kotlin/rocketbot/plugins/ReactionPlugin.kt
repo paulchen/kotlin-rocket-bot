@@ -76,10 +76,24 @@ class ReactionPlugin : AbstractPlugin(), Logging {
                 }
             }
         }
-        for (reaction in reactions) {
+        postReactions(reactions, configuration.delayMillis) { reaction ->
             RestApiClient(Bot.host).addReaction(message.id, reaction)
         }
         return emptyList()
+    }
+
+    internal fun postReactions(
+        reactions: Set<String>,
+        delayMillis: Long,
+        sleep: (Long) -> Unit = Thread::sleep,
+        addReaction: (String) -> Unit,
+    ) {
+        for (reaction in reactions) {
+            if (delayMillis > 0) {
+                sleep(delayMillis)
+            }
+            addReaction(reaction)
+        }
     }
 
     private fun requestReactions(client: HttpClient, endpoint: String, json: String, keyword: String? = null): List<String> =

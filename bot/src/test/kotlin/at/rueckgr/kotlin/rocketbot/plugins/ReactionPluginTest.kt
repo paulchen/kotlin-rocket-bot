@@ -2,10 +2,13 @@ package at.rueckgr.kotlin.rocketbot.plugins
 
 import at.rueckgr.kotlin.rocketbot.util.ReactionPluginConfiguration
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -23,6 +26,44 @@ class ReactionPluginTest {
 
     @AfterEach
     fun stopServer() = server.close()
+
+    @Test
+    fun `reads the reaction delay from YAML and defaults to zero when omitted`() {
+        assertThat(readConfiguration("textEndpoint: null").delayMillis).isZero()
+        assertThat(readConfiguration("delayMillis: 500").delayMillis).isEqualTo(500L)
+    }
+
+    @Test
+    fun `rejects a negative reaction delay in YAML`() {
+        assertThatThrownBy { readConfiguration("delayMillis: -1") }
+            .isInstanceOf(ValueInstantiationException::class.java)
+            .hasMessageContaining("plugins.reaction.delayMillis must be non-negative")
+    }
+
+    @Test
+    fun `waits before every reaction including the first`() {
+        val events = mutableListOf<String>()
+
+        plugin.postReactions(linkedSetOf("thumbsup", "heart"), 500L, { events.add("wait $it") }) {
+            events.add("add $it")
+        }
+
+        assertThat(events).containsExactly("wait 500", "add thumbsup", "wait 500", "add heart")
+    }
+
+    @Test
+    fun `posts reactions without waiting when the delay is zero`() {
+        val posted = mutableListOf<String>()
+
+        plugin.postReactions(linkedSetOf("thumbsup", "heart"), 0L, { error("Unexpected wait") }) { posted.add(it) }
+
+        assertThat(posted).containsExactly("thumbsup", "heart")
+    }
+
+    @Test
+    fun `does not wait when there are no reactions to post`() {
+        plugin.postReactions(emptySet(), 500L, { error("Unexpected wait") }) { error("Unexpected reaction") }
+    }
 
     @Test
     fun `skips health checks when no endpoints are configured`() {
@@ -91,6 +132,9 @@ class ReactionPluginTest {
         assertThat(plugin.getProblems(bothEndpoints())).containsExactly("$endpointName: timed out after 5000 ms")
         assertThat(server.requestCount).isEqualTo(2)
     }
+
+    private fun readConfiguration(yaml: String): ReactionPluginConfiguration =
+        ObjectMapper(YAMLFactory()).findAndRegisterModules().readValue(yaml, ReactionPluginConfiguration::class.java)
 
     private fun bothEndpoints() = ReactionPluginConfiguration(
         imageEndpoint = server.url("/image").toString(),

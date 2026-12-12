@@ -49,6 +49,7 @@ plugins:
   reaction:
     imageEndpoint: null
     textEndpoint: null
+    delayMillis: 500 # Milliseconds before each reaction, including the first. Defaults to 0.
 
 webservice:
   users:

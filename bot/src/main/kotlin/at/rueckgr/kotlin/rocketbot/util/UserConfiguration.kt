@@ -82,8 +82,13 @@ data class SeriousModePluginConfiguration(
 
 data class ReactionPluginConfiguration(
     val imageEndpoint: String?,
-    val textEndpoint: String?
-)
+    val textEndpoint: String?,
+    val delayMillis: Long = 0L,
+) {
+    init {
+        require(delayMillis >= 0) { "plugins.reaction.delayMillis must be non-negative" }
+    }
+}
 
 data class WebserviceConfiguration(
     val users: List<WebserviceUser>?
