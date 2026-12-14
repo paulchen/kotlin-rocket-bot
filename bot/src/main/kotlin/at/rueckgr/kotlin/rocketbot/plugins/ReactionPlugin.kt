@@ -1,5 +1,7 @@
 package at.rueckgr.kotlin.rocketbot.plugins
 
+import at.rueckgr.kotlin.rocketbot.ArchiveMessage
+import at.rueckgr.kotlin.rocketbot.ArchiveService
 import at.rueckgr.kotlin.rocketbot.AttachmentDownloadService
 import at.rueckgr.kotlin.rocketbot.Bot
 import at.rueckgr.kotlin.rocketbot.EventHandler
@@ -35,9 +37,10 @@ class ReactionPlugin : AbstractPlugin(), Logging {
     override fun getCommands(): List<String> = emptyList()
 
     override fun handle(channel: EventHandler.Channel, user: EventHandler.User, message: EventHandler.Message): List<OutgoingMessage> {
-        val configuration = ConfigurationProvider.getConfiguration().plugins?.reaction ?: return emptyList()
-        val textEndpoint = configuration.textEndpoint?.takeIf { message.message.isNotBlank() }
-        val imageEndpoint = configuration.imageEndpoint
+        val configuration = ConfigurationProvider.getConfiguration()
+        val reactionConfiguration = configuration.plugins?.reaction ?: return emptyList()
+        val textEndpoint = reactionConfiguration.textEndpoint?.takeIf { message.message.isNotBlank() }
+        val imageEndpoint = reactionConfiguration.imageEndpoint
         // imageUrl links to the thumbnail. Use titleLink to download the original.
         val attachmentUrls = if (imageEndpoint != null) message.attachments.mapNotNull { it.titleLink } else emptyList()
         if (textEndpoint == null && attachmentUrls.isEmpty()) {
@@ -76,10 +79,48 @@ class ReactionPlugin : AbstractPlugin(), Logging {
                 }
             }
         }
-        postReactions(reactions, configuration.delayMillis) { reaction ->
-            RestApiClient(Bot.host).addReaction(message.id, reaction)
+        postAndVerifyReactions(
+            reactions,
+            reactionConfiguration.delayMillis,
+            botUsername = checkNotNull(configuration.general?.username),
+            messageId = message.id,
+            fetchMessage = { ArchiveService().getMessage(message.id) }
+        ) { reaction ->
+            if (!RestApiClient(Bot.host).addReaction(message.id, reaction)) {
+                logger().warn("Could not add reaction {} to message {}", reaction, message.id)
+            }
         }
         return emptyList()
+    }
+
+    internal fun postAndVerifyReactions(
+        reactions: Set<String>,
+        delayMillis: Long,
+        botUsername: String,
+        fetchMessage: () -> ArchiveMessage?,
+        sleep: (Long) -> Unit = Thread::sleep,
+        messageId: String? = null,
+        addReaction: (String) -> Unit,
+    ) {
+        if (reactions.isEmpty()) {
+            return
+        }
+
+        val desiredReactions = reactions.distinctBy { it.replace(":", "") }.toSet()
+        logger().info("Initial reactions to set for message {}: {}", messageId, desiredReactions)
+        postReactions(desiredReactions, delayMillis, sleep, addReaction)
+
+        val archivedMessage = fetchMessage() ?: return
+        logger().info("Archive reactions for message {}: {}", archivedMessage.id, archivedMessage.reactions)
+
+        val missingReactions = desiredReactions.filterNot { reaction ->
+            val archiveKey = ":${reaction.replace(":", "")}:"
+            botUsername in archivedMessage.reactions[archiveKey].orEmpty()
+        }.toSet()
+        if (missingReactions.isNotEmpty()) {
+            logger().info("Reactions to retry for message {}: {}", archivedMessage.id, missingReactions)
+            postReactions(missingReactions, delayMillis, sleep, addReaction)
+        }
     }
 
     internal fun postReactions(

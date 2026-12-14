@@ -1,5 +1,7 @@
 package at.rueckgr.kotlin.rocketbot.plugins
 
+import at.rueckgr.kotlin.rocketbot.ArchiveMessage
+import at.rueckgr.kotlin.rocketbot.ArchiveMessageUser
 import at.rueckgr.kotlin.rocketbot.util.ReactionPluginConfiguration
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.exc.ValueInstantiationException
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 class ReactionPluginTest {
@@ -64,6 +67,71 @@ class ReactionPluginTest {
     fun `does not wait when there are no reactions to post`() {
         plugin.postReactions(emptySet(), 500L, { error("Unexpected wait") }) { error("Unexpected reaction") }
     }
+
+    @Test
+    fun `checks the archive after posting and retries only missing bot reactions with the configured delay`() {
+        val events = mutableListOf<String>()
+        plugin.postAndVerifyReactions(
+            linkedSetOf("thumbsup", ":thumbsup:", ":heart:", "rage"),
+            500L,
+            botUsername = "bot",
+            fetchMessage = {
+                events.add("verify")
+                archiveMessage(mapOf(":thumbsup:" to listOf("bot"), ":heart:" to listOf("other")))
+            },
+            sleep = { events.add("wait $it") }
+        ) { events.add("add $it") }
+
+        assertThat(events).containsExactly(
+            "wait 500", "add thumbsup", "wait 500", "add :heart:", "wait 500", "add rage",
+            "verify", "wait 500", "add :heart:", "wait 500", "add rage"
+        )
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `retries once only when the archive confirms the reaction is missing`(archiveAvailable: Boolean) {
+        val events = mutableListOf<String>()
+        plugin.postAndVerifyReactions(
+            setOf("thumbsup"), 0L, "bot",
+            fetchMessage = {
+                events.add("verify")
+                if (archiveAvailable) archiveMessage(emptyMap()) else null
+            }
+        ) { events.add("add $it") }
+
+        val expected = if (archiveAvailable) listOf("add thumbsup", "verify", "add thumbsup")
+            else listOf("add thumbsup", "verify")
+        assertThat(events).containsExactlyElementsOf(expected)
+    }
+
+    @Test
+    fun `does not retry reactions already set by the bot`() {
+        val posted = mutableListOf<String>()
+        plugin.postAndVerifyReactions(
+            setOf("thumbsup"), 0L, "bot",
+            fetchMessage = { archiveMessage(mapOf(":thumbsup:" to listOf("other", "bot"))) }
+        ) { posted.add(it) }
+
+        assertThat(posted).containsExactly("thumbsup")
+    }
+
+    @Test
+    fun `does not query the archive for an empty batch`() {
+        plugin.postAndVerifyReactions(
+            emptySet(), 0L, "bot",
+            fetchMessage = { error("Unexpected archive lookup") }
+        ) { error("Unexpected reaction") }
+    }
+
+    private fun archiveMessage(reactions: Map<String, List<String>>) = ArchiveMessage(
+        id = "message-id",
+        channelId = "GENERAL",
+        message = "hello",
+        timestamp = ZonedDateTime.parse("2026-12-14T14:43:01.008Z"),
+        user = ArchiveMessageUser("author-id", "author", null),
+        reactions = reactions
+    )
 
     @Test
     fun `skips health checks when no endpoints are configured`() {

@@ -10,12 +10,15 @@ import io.ktor.client.engine.cio.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
+import io.ktor.http.encodeURLPathPart
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.net.URLEncoder
 import java.time.ZonedDateTime
+import java.util.concurrent.CancellationException
 
 @Serializable
 data class UserDetails(val user: User)
@@ -62,15 +65,54 @@ data class ChannelInfo(
     val lastActivity: ZonedDateTime?
 )
 
-class ArchiveService : Logging {
+@Serializable
+data class ArchiveMessage(
+    val id: String,
+    val channelId: String,
+    val message: String,
+    @Serializable(KZonedDateTimeSerializer::class)
+    val timestamp: ZonedDateTime,
+    val user: ArchiveMessageUser,
+    val reactions: Map<String, List<String>>
+)
+
+@Serializable
+data class ArchiveMessageUser(val id: String, val username: String, val name: String?)
+
+class ArchiveService(private val baseUrl: String = "http://backend:8081") : Logging {
+    fun getMessage(messageId: String): ArchiveMessage? = runBlocking {
+        try {
+            getClient(requestTimeoutMillis = 5_000L).use { client ->
+                val response = client.get("$baseUrl/message/${messageId.encodeURLPathPart()}")
+                if (response.status.isSuccess()) {
+                    response.body<ArchiveMessage>()
+                }
+                else {
+                    logger().warn("Could not retrieve archive message {}: HTTP {}", messageId, response.status.value)
+                    null
+                }
+            }
+        }
+        catch (e: CancellationException) {
+            throw e
+        }
+        catch (e: InterruptedException) {
+            throw e
+        }
+        catch (e: Exception) {
+            logger().warn("Could not retrieve archive message {}", messageId, e)
+            null
+        }
+    }
+
     fun getUserByUsername(username: String): UserDetails? {
         val encodedUsername = URLEncoder.encode(username, "utf-8")
-        return getUserDetails("http://backend:8081/user/$encodedUsername")
+        return getUserDetails("$baseUrl/user/$encodedUsername")
     }
 
     fun getUserById(userId: String): UserDetails? {
         val encodedUserId = URLEncoder.encode(userId, "utf-8")
-        return getUserDetails("http://backend:8081/user/id/$encodedUserId")
+        return getUserDetails("$baseUrl/user/id/$encodedUserId")
     }
 
     private fun getUserDetails(url: String): UserDetails? {
@@ -92,7 +134,12 @@ class ArchiveService : Logging {
         }
     }
 
-    private fun getClient() = HttpClient(CIO) {
+    private fun getClient(requestTimeoutMillis: Long? = null) = HttpClient(CIO) {
+        if (requestTimeoutMillis != null) {
+            install(HttpTimeout) {
+                this.requestTimeoutMillis = requestTimeoutMillis
+            }
+        }
         install(ContentNegotiation) {
             json(
                 Json {
@@ -105,7 +152,7 @@ class ArchiveService : Logging {
     fun getVersion(): VersionDetails {
         return runBlocking {
             try {
-                getClient().use { it.get("http://backend:8081/version").body() }
+                getClient().use { it.get("$baseUrl/version").body() }
             }
             catch (e: Exception) {
                 logger().error("Exception occurred", e)
@@ -118,7 +165,7 @@ class ArchiveService : Logging {
         val encodedId = URLEncoder.encode(channelId, "utf-8")
         return runBlocking {
             try {
-                val response = getClient().use { it.get("http://backend:8081/channel/$encodedId") }
+                val response = getClient().use { it.get("$baseUrl/channel/$encodedId") }
                 if (response.status.value > 299) {
                     logger().info("Status code received from archive backend: {}", response.status.value)
                     null
