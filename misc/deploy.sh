@@ -14,7 +14,9 @@ docker pull debian:trixie-slim || exit 3
 docker pull eclipse-temurin:25-jdk || exit 3
 docker pull eclipse-temurin:25-jre || exit 3
 
-docker build --no-cache -t kotlin-rocket-bot:latest . || exit 3
+docker build --no-cache \
+	--build-arg LIBRARY_GIT_REVISION="${LIBRARY_GIT_REVISION:-master}" \
+	-t kotlin-rocket-bot:latest . || exit 3
 
 if [ "$1" != "--no-systemd" ]; then
 	sudo systemctl restart kotlin-rocket-bot || exit 3
