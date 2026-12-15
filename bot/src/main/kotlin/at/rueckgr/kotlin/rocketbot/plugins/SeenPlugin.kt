@@ -8,10 +8,7 @@ import at.rueckgr.kotlin.rocketbot.util.time.TimeUnit
 import at.rueckgr.kotlin.rocketbot.util.toLocalDateTime
 import java.time.LocalDateTime
 
-
-
-
-class SeenPlugin : AbstractPlugin() {
+class SeenPlugin internal constructor(private val directory: RoomAndUserDirectory = BotRoomAndUserDirectory()) : AbstractPlugin() {
     override fun getCommands(): List<String> = listOf("seen")
 
     override fun handle(channel: EventHandler.Channel, user: EventHandler.User, message: EventHandler.Message): List<OutgoingMessage> {
@@ -37,19 +34,16 @@ class SeenPlugin : AbstractPlugin() {
             val ago = DateTimeDifferenceCalculator().formatTimeDifference(LocalDateTime.now(), localDateTime, listOf(TimeUnit.WEEK))
 
             val channelId = userDetails.user.mostRecentMessage.rid
-            var channelName = Bot.subscriptionService.getChannelNameById(channelId)
-            if (channelName == null) {
-                channelName = ArchiveService().getChannelInfo(channelId)!!.name
-            }
-
             val generalConfiguration = ConfigurationProvider.getConfiguration().general!!
             val host = generalConfiguration.host
 
             val messageId = userDetails.user.mostRecentMessage.id
-            val messageLink = "https://$host/channel/${channelName}?msg=$messageId"
+            val lastMessage = directory.getChannelName(channelId)?.let { channelName ->
+                "[last message](https://$host/channel/$channelName?msg=$messageId)"
+            } ?: "last message"
             val archiveLink = generalConfiguration.archiveLink?.let { "; [archive](${generalConfiguration.archiveLink}/$channelId/$messageId)" } ?: ""
 
-            "*${formatUsername(userDetails.user.username)}* wrote their [last message]($messageLink) at $timestamp ($ago)$archiveLink."
+            "*${formatUsername(userDetails.user.username)}* wrote their $lastMessage at $timestamp ($ago)$archiveLink."
         }
         return listOf(OutgoingMessage(response))
     }

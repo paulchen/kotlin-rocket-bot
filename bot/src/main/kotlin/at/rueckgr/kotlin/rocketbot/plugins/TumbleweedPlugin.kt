@@ -11,7 +11,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-class TumbleweedPlugin : AbstractPlugin(), Logging {
+class TumbleweedPlugin internal constructor(
+    private val directory: RoomAndUserDirectory = BotRoomAndUserDirectory()
+) : AbstractPlugin(), Logging {
     private val nextExecutions = mutableMapOf<String, LocalDateTime>()
     private val lastActivities = mutableMapOf<String, LocalDateTime>()
     private val scheduledFutures = mutableMapOf<String, ScheduledFuture<*>>()
@@ -188,7 +190,7 @@ class TumbleweedPlugin : AbstractPlugin(), Logging {
 
     private fun getChannelIds(channelNames: List<String>?) = channelNames?.mapNotNull { Bot.subscriptionService.getChannelIdByName(it) }
 
-    private fun getChannelName(channelId: String) = Bot.subscriptionService.getChannelNameById(channelId) ?: channelId
+    private fun getChannelName(channelId: String) = directory.getChannelName(channelId) ?: channelId
 
     override fun getProblems(): List<String> {
         val problems = mutableListOf<String>()
@@ -235,14 +237,12 @@ class TumbleweedPlugin : AbstractPlugin(), Logging {
     private fun getConfiguration() = ConfigurationProvider.getConfiguration().plugins?.tumbleweed
 
     override fun getAdditionalStatus(): Map<String, String> {
-        val result = mutableMapOf<String, String>()
-        lastActivities
-            .map { "last activity in room ${getChannelName(it.key)}" to it.value.toString() }
-            .forEach { result[it.first] = it.second }
-        nextExecutions
-            .map { "next execution for room ${getChannelName(it.key)}" to it.value.toString() }
-            .forEach { result[it.first] = it.second }
-        return result
+        val (activities, executions) = synchronized(this) { lastActivities.toMap() to nextExecutions.toMap() }
+        val names = (activities.keys + executions.keys).associateWith(::getChannelName)
+        return buildMap {
+            activities.forEach { (id, time) -> put("last activity in room ${names.getValue(id)}", time.toString()) }
+            executions.forEach { (id, time) -> put("next execution for room ${names.getValue(id)}", time.toString()) }
+        }
     }
 }
 

@@ -19,10 +19,13 @@ import org.ktorm.dsl.select
 import org.ktorm.entity.add
 import org.ktorm.entity.find
 import org.ktorm.entity.removeIf
+import java.text.BreakIterator
 import java.time.DayOfWeek
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 data class MessageParts(val targetUsername: String, val subject: String, val timespec: String)
 
@@ -30,12 +33,25 @@ data class Timespec(val nextNotification: LocalDateTime, val notifyInterval: Lon
 
 class RemindException(message: String): Exception(message)
 
-class RemindPlugin : AbstractPlugin(), Logging {
+class RemindPlugin internal constructor(
+    private val loadReminders: (String?, String?) -> List<Reminder> = { channelId, notifyeeId ->
+        reminderService.getReminders(channelId, notifyeeId)
+    },
+    private val directory: RoomAndUserDirectory = BotRoomAndUserDirectory(),
+    private val isAdmin: (EventHandler.User) -> Boolean = {
+        ConfigurationProvider.getConfiguration().plugins?.admin?.admins?.contains(it.id) ?: false
+    }
+) : AbstractPlugin(), Logging {
     companion object {
         private val reminderService = ReminderService()
+        private val notificationFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        private val lineBreaks = Regex("""\R""")
+        private val markdownCharacters = Regex("""[\\`*_\[\]<>~|]""")
+        private const val SUBJECT_LENGTH = 80
+        private const val ELLIPSIS = "\u2026"
     }
 
-    override fun getCommands(): List<String> = listOf("remind", "unremind")
+    override fun getCommands(): List<String> = listOf("remind", "unremind", "reminders")
 
     override fun init() {
         reminderService.scheduleExecution()
@@ -43,14 +59,11 @@ class RemindPlugin : AbstractPlugin(), Logging {
 
     override fun handle(channel: EventHandler.Channel, user: EventHandler.User, message: EventHandler.Message) =
         try {
-            if (message.message.startsWith("!remind")) {
-                addReminder(channel, user, message)
-            }
-            else if (message.message.startsWith("!unremind")) {
-                removeReminder( user, message)
-            }
-            else {
-                emptyList()
+            when (message.message.substringBefore(' ')) {
+                "!remind" -> addReminder(channel, user, message)
+                "!unremind" -> removeReminder(user, message)
+                "!reminders" -> listReminders(channel, user, message.message.substringAfter(' ', ""))
+                else -> emptyList()
             }
         }
         catch (e: RemindException) {
@@ -84,8 +97,120 @@ class RemindPlugin : AbstractPlugin(), Logging {
         return listOf(OutgoingMessage("@${user.username} Will do! Use `!unremind $id` to cancel."))
     }
 
-    private fun isAdmin(user: EventHandler.User) =
-        ConfigurationProvider.getConfiguration().plugins?.admin?.admins?.contains(user.id) ?: false
+    private fun listReminders(
+        channel: EventHandler.Channel,
+        user: EventHandler.User,
+        arguments: String
+    ): List<OutgoingMessage> {
+        val showAll = when (arguments.trim()) {
+            "" -> false
+            "-a" -> true
+            else -> {
+                val usage = if (isAdmin(user)) "!reminders [-a]" else "!reminders"
+                throw RemindException("Invalid input. Usage: `$usage`")
+            }
+        }
+        if (showAll && !isAdmin(user)) {
+            throw RemindException("Sorry, you are not allowed to do that.")
+        }
+
+        val acrossChannels = channel.type == EventHandler.ChannelType.DIRECT &&
+            (directory.getRoomUserCount(channel.id) ?: -1) in 0..2
+        val reminders = loadReminders(channel.id.takeUnless { acrossChannels }, user.id.takeUnless { showAll })
+        val roomTypes = if (acrossChannels) {
+            reminders.map { it.channel }.distinct().associateWith { roomId ->
+                if (roomId == channel.id) channel.type else directory.getRoomType(roomId)
+            }
+        }
+        else {
+            emptyMap()
+        }
+        val visible = if (acrossChannels && showAll) {
+            reminders.filter {
+                it.notifyee == user.id || roomTypes[it.channel] == EventHandler.ChannelType.CHANNEL
+            }
+        }
+        else {
+            reminders
+        }
+        if (visible.isEmpty()) {
+            val message = when {
+                acrossChannels && showAll -> "No reminders found for you in any channel or direct message, or for other users in public channels."
+                acrossChannels -> "You have no reminders in any channel or direct message."
+                showAll -> "No one has any reminders in this channel."
+                else -> "You have no reminders in this channel."
+            }
+            return listOf(OutgoingMessage(message))
+        }
+
+        val channelLabels = if (acrossChannels) {
+            visible.map { it.channel }.distinct().associateWith { roomId ->
+                if (roomTypes[roomId] == EventHandler.ChannelType.DIRECT) {
+                    "DM"
+                }
+                else {
+                    directory.getChannelName(roomId)?.let { "Channel #${inlineText(it)}" }
+                        ?: "Channel ${inlineText(roomId)}"
+                }
+            }
+        }
+        else {
+            emptyMap()
+        }
+        val usernames = if (showAll) {
+            visible.map { it.notifyee }.distinct().associateWith { userId ->
+                if (userId == user.id) user.username else directory.getUsername(userId) ?: userId
+            }
+        }
+        else {
+            emptyMap()
+        }
+        val owner = if (showAll) "All" else "Your"
+        val scope = if (acrossChannels) "all channels" else "this channel"
+        val response = visible.joinToString(separator = "\n", prefix = "*$owner reminders in $scope:*\n") {
+            formatReminder(it, channelLabels[it.channel], usernames[it.notifyee])
+        }
+        return listOf(OutgoingMessage(response))
+    }
+
+    private fun formatReminder(reminder: Reminder, channelLabel: String?, username: String?): String = buildString {
+        append("- *Reminder ${reminder.id}*: ")
+        if (channelLabel != null) {
+            append("$channelLabel; ")
+        }
+        if (username != null) {
+            append("user ${inlineText(username)}; ")
+        }
+        val timestamp = reminder.nextNotification.format(notificationFormat)
+        append("next notification at *$timestamp* about ${inlineText(shortenSubject(reminder.subject))}")
+        val interval = reminder.notifyInterval
+        val unit = reminder.notifyUnit
+        if (interval != null && unit != null) {
+            if (interval == 1L) {
+                append("; repeats every ${unit.singular}")
+            }
+            else {
+                append("; repeats every $interval ${unit.plural}")
+            }
+        }
+    }
+
+    private fun shortenSubject(subject: String): String {
+        val line = subject.replace(lineBreaks, " ").trim()
+        // Cut at grapheme boundaries to keep emoji and combining marks intact.
+        val characters = BreakIterator.getCharacterInstance(Locale.ROOT)
+        characters.setText(line)
+        val cutAt = characters.next(SUBJECT_LENGTH - ELLIPSIS.length)
+        if (cutAt == BreakIterator.DONE) {
+            return line
+        }
+        val firstOverLimit = characters.next(ELLIPSIS.length + 1)
+        return if (firstOverLimit == BreakIterator.DONE) line else line.substring(0, cutAt) + ELLIPSIS
+    }
+
+    private fun inlineText(value: String) = value.replace(lineBreaks, " ")
+        .replace(markdownCharacters) { "\\${it.value}" }
+        .replace("@", "@\uFEFF")
 
     private fun createReminder(channelId: String, notifyerId: String, notifyeeId: String, reminderSubject: String, timespec: Timespec): Long {
         val reminder = Reminder {
@@ -243,6 +368,12 @@ class RemindPlugin : AbstractPlugin(), Logging {
             "English weekday names such as `Tuesday` or three-letter abbreviations such as `Tue`, case-insensitive)\n"
         )
         "unremind" -> listOf("`!unremind` cancels a reminder that was created using `!remind`.")
+        "reminders" -> listOf(
+            "`!reminders [-a]` lists your reminders in this room. In a direct message confirmed to have at most two " +
+                "participants, it lists your reminders across channels.\n" +
+                "Admins can use `-a` to include reminders for other users. In the cross-channel list, other users' reminders " +
+                "are shown only for public channels."
+        )
         else -> emptyList()
     }
 

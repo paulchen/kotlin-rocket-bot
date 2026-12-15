@@ -1,8 +1,9 @@
 package at.rueckgr.kotlin.rocketbot.reminder
 
-import at.rueckgr.kotlin.rocketbot.ArchiveService
 import at.rueckgr.kotlin.rocketbot.Bot
+import at.rueckgr.kotlin.rocketbot.BotRoomAndUserDirectory
 import at.rueckgr.kotlin.rocketbot.MessageQueueItem
+import at.rueckgr.kotlin.rocketbot.RoomAndUserDirectory
 import at.rueckgr.kotlin.rocketbot.database.Reminder
 import at.rueckgr.kotlin.rocketbot.database.Reminders
 import at.rueckgr.kotlin.rocketbot.database.reminders
@@ -20,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-class ReminderService : Logging {
+class ReminderService internal constructor(private val directory: RoomAndUserDirectory = BotRoomAndUserDirectory()) : Logging {
     private val executorService = Executors.newScheduledThreadPool(1)
     private var schedule: ScheduledFuture<*>? = null
     private var nextSchedulerExecution: LocalDateTime? = null
@@ -85,6 +86,20 @@ class ReminderService : Logging {
 
     fun getOverdueReminders() = getDueReminders(Db().connection, LocalDateTime.now().minusMinutes(10))
 
+    internal fun getReminders(channelId: String?, notifyeeId: String?, database: Database = Db().connection): List<Reminder> =
+        database.from(Reminders)
+            .select()
+            .whereWithConditions { conditions ->
+                if (channelId != null) {
+                    conditions += Reminders.channel eq channelId
+                }
+                if (notifyeeId != null) {
+                    conditions += Reminders.notifyee eq notifyeeId
+                }
+            }
+            .orderBy(Reminders.nextNotification.asc(), Reminders.id.asc())
+            .map { Reminders.createEntity(it) }
+
     fun getNextSchedulerExecution() = nextSchedulerExecution
 
     private fun remind(reminder: Reminder): Boolean {
@@ -92,9 +107,9 @@ class ReminderService : Logging {
             "You"
         }
         else {
-            '@' + (ArchiveService().getUserById(reminder.notifyer)?.user?.username ?: return false)
+            '@' + (directory.getUsername(reminder.notifyer) ?: return false)
         }
-        val notifyee = ArchiveService().getUserById(reminder.notifyee)?.user?.username ?: return false
+        val notifyee = directory.getUsername(reminder.notifyee) ?: return false
         val nextNotification = if(reminder.notifyUnit == null || reminder.notifyInterval == null) {
             ""
         }

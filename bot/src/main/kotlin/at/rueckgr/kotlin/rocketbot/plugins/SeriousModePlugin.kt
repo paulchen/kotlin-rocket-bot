@@ -1,12 +1,16 @@
 package at.rueckgr.kotlin.rocketbot.plugins
 
+import at.rueckgr.kotlin.rocketbot.BotRoomAndUserDirectory
 import at.rueckgr.kotlin.rocketbot.EventHandler
 import at.rueckgr.kotlin.rocketbot.OutgoingMessage
+import at.rueckgr.kotlin.rocketbot.RoomAndUserDirectory
 import at.rueckgr.kotlin.rocketbot.SeriousModeService
 import at.rueckgr.kotlin.rocketbot.util.Logging
 import at.rueckgr.kotlin.rocketbot.util.logger
 
-class SeriousModePlugin : AbstractPlugin(), Logging {
+class SeriousModePlugin internal constructor(
+    private val directory: RoomAndUserDirectory = BotRoomAndUserDirectory()
+) : AbstractPlugin(), Logging {
     override fun getCommands() = listOf("srs", "unsrs")
 
     override fun handle(channel: EventHandler.Channel, user: EventHandler.User, message: EventHandler.Message): List<OutgoingMessage> {
@@ -44,10 +48,11 @@ class SeriousModePlugin : AbstractPlugin(), Logging {
 
     override fun getAdditionalStatus() = SeriousModeService()
         .getSeriousModeData()
-        .flatMap {
+        .flatMap { mode ->
+            val room = directory.getChannelName(mode.channelId)?.let { "$it (${mode.channelId})" } ?: mode.channelId
             listOf(
-                "startDate for ${it.channelId}" to it.startDate.toString(),
-                "endDate for ${it.channelId}" to it.endDate.toString()
+                "startDate for $room" to mode.startDate.toString(),
+                "endDate for $room" to mode.endDate.toString()
             )
         }
         .toMap()

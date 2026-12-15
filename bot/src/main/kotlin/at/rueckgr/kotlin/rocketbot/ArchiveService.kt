@@ -60,9 +60,10 @@ data class VersionDetails(val version: VersionInfo, val mongoDbVersion: String)
 @Serializable
 data class ChannelInfo(
     val id: String,
-    val name: String,
+    val name: String? = null,
     @Serializable(KZonedDateTimeSerializer::class)
-    val lastActivity: ZonedDateTime?
+    val lastActivity: ZonedDateTime? = null,
+    val usersCount: Int? = null
 )
 
 @Serializable
