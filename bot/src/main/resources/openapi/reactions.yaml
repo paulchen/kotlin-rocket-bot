@@ -1,0 +1,57 @@
+openapi: 3.1.0
+info:
+  title: Reaction API
+  version: 1.0.0
+paths:
+  /text:
+    post:
+      tags: [Reactions]
+      operationId: getTextReactions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TextReactionRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Reactions'
+  /image:
+    post:
+      tags: [Reactions]
+      operationId: getImageReactions
+      parameters:
+        - in: query
+          name: keyword
+          required: true
+          schema:
+            type: string
+      requestBody:
+        description: A JSON value from a PNG text entry.
+        required: true
+        content:
+          application/json:
+            schema: {}
+      responses:
+        '200':
+          $ref: '#/components/responses/Reactions'
+components:
+  schemas:
+    TextReactionRequest:
+      type: object
+      required: [text, username]
+      properties:
+        text:
+          type: string
+        username:
+          type: string
+  responses:
+    Reactions:
+      description: Reaction names to add to the message. An empty array indicates no reactions.
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              type: string
+              pattern: '\S'

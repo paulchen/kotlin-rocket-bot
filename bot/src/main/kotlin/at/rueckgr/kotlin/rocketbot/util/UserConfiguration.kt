@@ -81,8 +81,7 @@ data class SeriousModePluginConfiguration(
 )
 
 data class ReactionPluginConfiguration(
-    val imageEndpoint: String?,
-    val textEndpoint: String?,
+    val reactionsEndpoint: String? = null,
     val delayMillis: Long = 0L,
 ) {
     init {

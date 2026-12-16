@@ -32,7 +32,10 @@ class ReactionPluginTest {
 
     @Test
     fun `reads the reaction delay from YAML and defaults to zero when omitted`() {
-        assertThat(readConfiguration("textEndpoint: null").delayMillis).isZero()
+        val endpoint = server.url("/").toString()
+        val configuration = readConfiguration("reactionsEndpoint: $endpoint")
+        assertThat(configuration.reactionsEndpoint).isEqualTo(endpoint)
+        assertThat(configuration.delayMillis).isZero()
         assertThat(readConfiguration("delayMillis: 500").delayMillis).isEqualTo(500L)
     }
 
@@ -136,24 +139,29 @@ class ReactionPluginTest {
     @Test
     fun `skips health checks when no endpoints are configured`() {
         assertThat(plugin.getProblems(null)).isEmpty()
-        assertThat(plugin.getProblems(ReactionPluginConfiguration(imageEndpoint = null, textEndpoint = null))).isEmpty()
+        assertThat(plugin.getProblems(ReactionPluginConfiguration())).isEmpty()
         assertThat(server.requestCount).isZero()
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = [true, false])
-    fun `checks only the configured endpoint`(textConfigured: Boolean) {
-        server.enqueue(MockResponse().setBody("[]"))
-        val configuration = ReactionPluginConfiguration(
-            imageEndpoint = server.url("/image").toString().takeUnless { textConfigured },
-            textEndpoint = server.url("/text").toString().takeIf { textConfigured },
-        )
+    @ValueSource(strings = ["null", "\"hello\"", "123456789012345678901", "[false, null]", "{\"n\":1}"])
+    fun `preserves the original image JSON and encodes the keyword`(json: String) {
+        server.enqueue(MockResponse().setBody("""["smile"]"""))
+        val api = ReactionApiService(server.url("/api/").toString())
 
-        assertThat(plugin.getProblems(configuration)).isEmpty()
+        assertThat(api.image("a & b", json)).containsExactly("smile")
 
-        assertThat(server.requestCount).isEqualTo(1)
-        val path = if (textConfigured) "/text" else "/image?keyword=health-check"
-        assertThat(server.takeRequest(1, TimeUnit.SECONDS)?.path).isEqualTo(path)
+        val request = server.takeRequest(1, TimeUnit.SECONDS)!!
+        assertThat(request.path).isEqualTo("/api/image?keyword=a%20%26%20b")
+        assertThat(request.body.readUtf8()).isEqualTo(json)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["[123]", "[null]", "[\"  \"]"])
+    fun `rejects invalid reaction names`(response: String) {
+        server.enqueue(MockResponse().setBody(response))
+        assertThatThrownBy { ReactionApiService(server.url("/").toString()).text("hello", "alice") }
+            .hasMessage("Expected an array of reaction names")
     }
 
     @Test
@@ -205,15 +213,14 @@ class ReactionPluginTest {
         ObjectMapper(YAMLFactory()).findAndRegisterModules().readValue(yaml, ReactionPluginConfiguration::class.java)
 
     private fun bothEndpoints() = ReactionPluginConfiguration(
-        imageEndpoint = server.url("/image").toString(),
-        textEndpoint = server.url("/text").toString(),
+        reactionsEndpoint = server.url("/").toString(),
     )
 
     private fun assertPost(path: String, json: String) {
         val request = checkNotNull(server.takeRequest(1, TimeUnit.SECONDS)) { "No request received for $path" }
         assertThat(request.path).isEqualTo(path)
         assertThat(request.method).isEqualTo("POST")
-        assertThat(request.getHeader("Content-Type")).isEqualTo("application/json")
+        assertThat(request.getHeader("Content-Type")?.substringBefore(';')).isEqualTo("application/json")
         assertThat(jsonMapper.readTree(request.body.readUtf8())).isEqualTo(jsonMapper.readTree(json))
     }
 }

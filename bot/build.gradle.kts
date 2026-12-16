@@ -1,5 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
+import org.openapitools.generator.gradle.plugin.tasks.ValidateTask
 import java.nio.file.Files
 
 val reflectionsVersion = "0.10.2"
@@ -40,7 +42,8 @@ sourceSets {
         java {
             srcDirs(
                 "src/main/kotlin",
-                "build/generated/openapi/src/main/kotlin"
+                "build/generated/openapi/src/main/kotlin",
+                "build/generated/reactions/src/main/kotlin"
             )
         }
         resources {
@@ -104,7 +107,7 @@ tasks.withType<KotlinCompile> {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_25
     }
-    dependsOn("openApiGenerate")
+    dependsOn("openApiGenerate", "generateReactionClient")
 }
 
 tasks.withType<GroovyCompile> {
@@ -176,6 +179,20 @@ openApiGenerate {
     typeMappings.put("datetime", "DateTime")
 }
 
+val reactionSpec = layout.projectDirectory.file("src/main/resources/openapi/reactions.yaml")
+
+tasks.register<ValidateTask>("validateReactionApi") {
+    inputSpec.set(reactionSpec.asFile.path)
+}
+
+tasks.register<GenerateTask>("generateReactionClient") {
+    generatorName.set("kotlin")
+    inputSpec.set(reactionSpec.asFile.path)
+    validateSpec.set(true)
+    outputDir.set(layout.buildDirectory.dir("generated/reactions"))
+    packageName.set("at.rueckgr.reactions")
+}
+
 tasks.jacocoTestReport {
     reports {
         xml.required.set(true)
@@ -183,7 +200,7 @@ tasks.jacocoTestReport {
     classDirectories.setFrom(
         files(classDirectories.files.map {
             fileTree(it) {
-                exclude("com/api_football/**")
+                exclude("com/api_football/**", "at/rueckgr/reactions/**")
             }
         })
     )
