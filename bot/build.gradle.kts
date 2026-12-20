@@ -8,15 +8,15 @@ import java.security.MessageDigest
 
 val reflectionsVersion = "0.10.2"
 val coroutinesVersion = "1.11.0"
-val ktorVersion = "3.6.2"
-val jacksonVersion = "2.23.0"
+val ktorVersion = "3.6.3"
+val jacksonVersion = "2.23.1"
 val ktormVersion = "4.2.1"
-val kotlinVersion = "2.4.21"
+val kotlinVersion = "2.5.0"
 val okhttpVersion = "5.5.1"
 
 plugins {
     id("kotlin-rocket-bot.conventions")
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     application
     groovy
     id("org.openapi.generator") version "7.28.0"
@@ -76,7 +76,7 @@ dependencies {
     implementation("org.ktorm:ktorm-core:$ktormVersion")
     implementation("org.ktorm:ktorm-support-postgresql:$ktormVersion")
 
-    implementation("de.focus-shift:jollyday-jaxb:2.24.0")
+    implementation("de.focus-shift:jollyday-jaxb:2.25.0")
 
     // dependencies for generated OpenAPI client
     implementation("com.squareup.moshi:moshi-kotlin:1.15.2")
@@ -85,7 +85,7 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:$okhttpVersion")
 
     testImplementation("org.jetbrains.kotlin:kotlin-test:$kotlinVersion")
-    testImplementation("org.apache.groovy:groovy-all:6.0.0")
+    testImplementation("org.apache.groovy:groovy-all:6.0.1")
     testImplementation("org.spockframework:spock-core:2.5-groovy-6.0")
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testImplementation("io.ktor:ktor-client-mock:$ktorVersion")
