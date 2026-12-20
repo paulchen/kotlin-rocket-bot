@@ -1,7 +1,7 @@
 package at.rueckgr.kotlin.rocketbot.plugins
 
-import at.rueckgr.kotlin.rocketbot.ArchiveMessage
-import at.rueckgr.kotlin.rocketbot.ArchiveMessageUser
+import at.rueckgr.rocketchat.archive.models.MessageResponse
+import at.rueckgr.rocketchat.archive.models.MessageAuthor
 import at.rueckgr.kotlin.rocketbot.util.ReactionPluginConfiguration
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.exc.ValueInstantiationException
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import java.time.ZonedDateTime
+import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 
 class ReactionPluginTest {
@@ -127,12 +127,12 @@ class ReactionPluginTest {
         ) { error("Unexpected reaction") }
     }
 
-    private fun archiveMessage(reactions: Map<String, List<String>>) = ArchiveMessage(
+    private fun archiveMessage(reactions: Map<String, List<String>>) = MessageResponse(
         id = "message-id",
         channelId = "GENERAL",
         message = "hello",
-        timestamp = ZonedDateTime.parse("2026-12-14T14:43:01.008Z"),
-        user = ArchiveMessageUser("author-id", "author", null),
+        timestamp = OffsetDateTime.parse("2026-12-14T14:43:01.008Z"),
+        user = MessageAuthor("author-id", "author", null),
         reactions = reactions
     )
 

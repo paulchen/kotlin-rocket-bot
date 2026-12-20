@@ -2,7 +2,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 import org.openapitools.generator.gradle.plugin.tasks.ValidateTask
+import java.net.URI
 import java.nio.file.Files
+import java.security.MessageDigest
 
 val reflectionsVersion = "0.10.2"
 val coroutinesVersion = "1.11.0"
@@ -15,7 +17,6 @@ val okhttpVersion = "5.5.1"
 plugins {
     id("kotlin-rocket-bot.conventions")
     kotlin("jvm") version "2.4.21"
-    kotlin("plugin.serialization") version "2.4.21"
     application
     groovy
     id("org.openapi.generator") version "7.28.0"
@@ -43,7 +44,8 @@ sourceSets {
             srcDirs(
                 "src/main/kotlin",
                 "build/generated/openapi/src/main/kotlin",
-                "build/generated/reactions/src/main/kotlin"
+                "build/generated/reactions/src/main/kotlin",
+                "build/generated/archive/src/main/kotlin"
             )
         }
         resources {
@@ -60,10 +62,7 @@ dependencies {
 
     implementation("at.rueckgr.kotlin.rocketbot:kotlin-rocket-lib:0.1.11-SNAPSHOT")
 
-    implementation("io.ktor:ktor-client-cio:$ktorVersion")
     implementation("io.ktor:ktor-client-jackson:$ktorVersion")
-    implementation("io.ktor:ktor-client-content-negotiation:$ktorVersion")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:$jacksonVersion")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:$jacksonVersion")
 
@@ -107,7 +106,7 @@ tasks.withType<KotlinCompile> {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_25
     }
-    dependsOn("openApiGenerate", "generateReactionClient")
+    dependsOn("openApiGenerate", "generateReactionClient", "generateArchiveClient")
 }
 
 tasks.withType<GroovyCompile> {
@@ -193,6 +192,48 @@ tasks.register<GenerateTask>("generateReactionClient") {
     packageName.set("at.rueckgr.reactions")
 }
 
+val archiveCommit = "1dc7ad952d952bf9ea998c4d3b483fd422d10200"
+val archiveSha256 = "cd7492b9d831dc2809422485ae1c66e7acdbd00e679e21763cceda9b89872126"
+val archiveSpec = layout.buildDirectory.file("openapi/bot-api.yaml")
+val downloadArchiveSpec = tasks.register("downloadArchiveSpec") {
+    val url = "https://raw.githubusercontent.com/paulchen/rocketchat-archive/$archiveCommit/backend/src/main/openapi/bot-api.yaml"
+    inputs.property("url", url)
+    inputs.property("sha256", archiveSha256)
+    outputs.file(archiveSpec)
+    doLast {
+        val connection = URI(url).toURL().openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 60_000
+        }
+        val bytes = connection.getInputStream().use { it.readBytes() }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(digest == archiveSha256) { "SHA-256 mismatch for bot-api.yaml: expected $archiveSha256, got $digest" }
+        val target = archiveSpec.get().asFile
+        Files.createDirectories(target.parentFile.toPath())
+        target.writeBytes(bytes)
+    }
+}
+
+tasks.register<ValidateTask>("validateArchiveApi") {
+    dependsOn(downloadArchiveSpec)
+    inputSpec.set(archiveSpec)
+}
+
+tasks.register<GenerateTask>("generateArchiveClient") {
+    dependsOn(downloadArchiveSpec)
+    generatorName.set("kotlin")
+    library.set("jvm-okhttp4")
+    inputSpec.set(archiveSpec)
+    validateSpec.set(true)
+    outputDir.set(layout.buildDirectory.dir("generated/archive"))
+    packageName.set("at.rueckgr.rocketchat.archive")
+    cleanupOutput.set(true)
+    generateApiTests.set(false)
+    generateModelTests.set(false)
+    generateApiDocumentation.set(false)
+    generateModelDocumentation.set(false)
+}
+
 tasks.jacocoTestReport {
     reports {
         xml.required.set(true)
@@ -200,7 +241,7 @@ tasks.jacocoTestReport {
     classDirectories.setFrom(
         files(classDirectories.files.map {
             fileTree(it) {
-                exclude("com/api_football/**", "at/rueckgr/reactions/**")
+                exclude("com/api_football/**", "at/rueckgr/reactions/**", "at/rueckgr/rocketchat/archive/**")
             }
         })
     )

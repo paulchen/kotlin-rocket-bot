@@ -1,6 +1,6 @@
 package at.rueckgr.kotlin.rocketbot.plugins
 
-import at.rueckgr.kotlin.rocketbot.ArchiveMessage
+import at.rueckgr.rocketchat.archive.models.MessageResponse
 import at.rueckgr.kotlin.rocketbot.ArchiveService
 import at.rueckgr.kotlin.rocketbot.AttachmentDownloadService
 import at.rueckgr.kotlin.rocketbot.Bot
@@ -74,7 +74,7 @@ class ReactionPlugin : AbstractPlugin(), Logging {
         reactions: Set<String>,
         delayMillis: Long,
         botUsername: String,
-        fetchMessage: () -> ArchiveMessage?,
+        fetchMessage: () -> MessageResponse?,
         sleep: (Long) -> Unit = Thread::sleep,
         messageId: String? = null,
         addReaction: (String) -> Unit,

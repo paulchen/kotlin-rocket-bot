@@ -3,7 +3,6 @@ package at.rueckgr.kotlin.rocketbot.util
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 private const val ZWNBSP = '\uFEFF'
 
@@ -14,6 +13,4 @@ fun formatUsername(username: String): String {
 }
 
 fun toLocalDateTime(instant: Instant): LocalDateTime = LocalDateTime.ofInstant(instant, ZoneId.systemDefault())
-
-fun toLocalDateTime(zonedDateTime: ZonedDateTime): LocalDateTime = toLocalDateTime(zonedDateTime.toInstant())
 

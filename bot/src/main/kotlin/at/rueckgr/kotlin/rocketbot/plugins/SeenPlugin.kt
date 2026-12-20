@@ -20,7 +20,7 @@ class SeenPlugin internal constructor(private val directory: RoomAndUserDirector
             rawUsername
         }
 
-        val userDetails: UserDetails? = ArchiveService().getUserByUsername(seenUsername)
+        val userDetails = ArchiveService().getUserByUsername(seenUsername)
 
         val response = if (userDetails == null) {
             "Sorry, I don't know about *${formatUsername(seenUsername)}*."
@@ -29,7 +29,7 @@ class SeenPlugin internal constructor(private val directory: RoomAndUserDirector
             "*${formatUsername(userDetails.user.username)}* has never been active."
         }
         else {
-            val localDateTime = toLocalDateTime(userDetails.user.mostRecentMessage.timestamp)
+            val localDateTime = toLocalDateTime(userDetails.user.mostRecentMessage.timestamp.toInstant())
             val timestamp = TimestampFormatter().formatTimestamp(localDateTime)
             val ago = DateTimeDifferenceCalculator().formatTimeDifference(LocalDateTime.now(), localDateTime, listOf(TimeUnit.WEEK))
 

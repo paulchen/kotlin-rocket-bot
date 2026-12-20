@@ -16,6 +16,10 @@ In that case, identify the most recent version on
 [Maven Central](https://central.sonatype.com/artifact/at.rueckgr.kotlin.rocketbot/kotlin-rocket-lib)
 and adapt the dependency in the Gradle build file `bot/build.gradle.kts` accordingly.
 
+The bot build downloads the archive's `backend/src/main/openapi/bot-api.yaml` and generates its Kotlin client.
+To update the API, set `archiveCommit` and `archiveSha256` in `bot/build.gradle.kts` to the upstream commit
+and SHA-256 of that file, then run `./gradlew :bot:validateArchiveApi :bot:test`.
+
 Then, build the local Docker image of `kotlin-rocket-bot` (`kotlin-rocket-bot:latest`) with:
 
 `gradlew docker`
