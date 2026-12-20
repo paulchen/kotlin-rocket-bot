@@ -134,16 +134,23 @@ class SoccerPlugin : AbstractPlugin() {
     }
 
     override fun getAdditionalStatus(): Map<String, String> {
-        val liveFixtures = DataImportService().findLiveFixtures()
-        val liveMatches = when (liveFixtures.size) {
-            0 -> "0"
-            else -> {
-                val matches = liveFixtures.joinToString(", ") { "${it.id}: ${it.teamHome}-${it.teamAway}" }
-                "${liveFixtures.size} ($matches)"
+        val mode = ConfigurationProvider.getSoccerConfiguration().mode
+        val liveMatches = if (mode == SoccerPluginMode.DORMANT) {
+            "0"
+        }
+        else {
+            val liveFixtures = DataImportService().findLiveFixtures()
+            when (liveFixtures.size) {
+                0 -> "0"
+                else -> {
+                    val matches = liveFixtures.joinToString(", ") { "${it.id}: ${it.teamHome}-${it.teamAway}" }
+                    "${liveFixtures.size} ($matches)"
+                }
             }
         }
 
         return mapOf(
+            "mode" to mode.toString(),
             "liveMatches" to liveMatches,
             "lastUpdate" to (DataImportService.lastUpdate?.toString() ?: "unknown"),
             "nextUpdate" to (DataImportService.nextUpdate?.toString() ?: "unknown"),
