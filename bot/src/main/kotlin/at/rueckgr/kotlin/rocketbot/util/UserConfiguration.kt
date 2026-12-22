@@ -1,5 +1,6 @@
 package at.rueckgr.kotlin.rocketbot.util
 
+import at.rueckgr.kotlin.rocketbot.BotConfiguration
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -90,8 +91,13 @@ data class ReactionPluginConfiguration(
 }
 
 data class WebserviceConfiguration(
-    val users: List<WebserviceUser>?
-)
+    val users: List<WebserviceUser>?,
+    val bindAddress: String = BotConfiguration.DEFAULT_WEBSERVICE_BIND_ADDRESS,
+) {
+    init {
+        require(bindAddress.isNotBlank()) { "webservice.bindAddress must not be blank" }
+    }
+}
 
 data class WebserviceUser(
     val username: String?,

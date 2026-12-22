@@ -51,6 +51,8 @@ plugins:
     delayMillis: 500 # Milliseconds before each reaction, including the first. Defaults to 0.
 
 webservice:
+  # Docker bridge networking requires a non-loopback listener. Omit for local-only access.
+  bindAddress: "0.0.0.0"
   users:
     - username: abc
       password: bcrypt

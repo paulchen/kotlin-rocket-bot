@@ -31,6 +31,17 @@ want to connect to a PostgreSQL instance on your host.
 Make sure that PostgreSQL is configured to accept connections and logins from Docker containers
 (i.e. from the interface `docker0` on Linux hosts, may be different on other host operating systems). 
 
+**Docker upgrade:** Add `bindAddress: "0.0.0.0"` under the existing `webservice`
+section of `kotlin-rocket-bot.yaml` and restart the bot. The sample includes this
+setting. If omitted, the listener defaults to `127.0.0.1` inside the container.
+The internal health check can still succeed while Apache cannot reach the bot.
+
+A non-loopback address produces a startup warning. Keep the published port bound
+to the Docker host's loopback interface as in `misc/start.sh`, restrict access
+from other containers, and use HTTPS at Apache for requests with Basic credentials.
+For a native installation with Apache on the same host, the default is sufficient.
+Use `"::1"` for IPv6 loopback. Changes to the bind address require a restart.
+
 Run the Docker image with:
 
 `docker run -it -v /etc/kotlin-rocket-bot:/config kotlin-rocket-bot:latest`

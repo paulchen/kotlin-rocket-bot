@@ -1,7 +1,7 @@
 package at.rueckgr.kotlin.rocketbot
 
 import at.rueckgr.kotlin.rocketbot.exception.ConfigurationException
-import at.rueckgr.kotlin.rocketbot.handler.PluginProvider
+import at.rueckgr.kotlin.rocketbot.util.UserConfiguration
 import at.rueckgr.kotlin.rocketbot.util.ConfigurationProvider
 import at.rueckgr.kotlin.rocketbot.util.Logging
 import at.rueckgr.kotlin.rocketbot.util.logExceptions
@@ -12,6 +12,20 @@ import kotlin.system.exitProcess
 
 fun main() {
     Main().run()
+}
+
+internal fun UserConfiguration.toBotConfiguration(): BotConfiguration {
+    val settings = requireNotNull(general)
+    return BotConfiguration(
+        host = settings.host!!,
+        username = settings.username!!,
+        password = settings.password!!,
+        ignoredChannels = settings.ignoredChannels!!,
+        botId = settings.botId!!,
+        webservicePort = 8082,
+        logRequests = settings.logRequests ?: false,
+        webserviceBindAddress = webservice?.bindAddress ?: BotConfiguration.DEFAULT_WEBSERVICE_BIND_ADDRESS,
+    )
 }
 
 class Main: Logging {
@@ -26,7 +40,7 @@ class Main: Logging {
             exitProcess(e.exitCode)
         }
 
-        val general = config.general
+        val botConfiguration = config.toBotConfiguration()
         runBlocking {
             launch {
                 withContext(Dispatchers.IO) {
@@ -38,7 +52,7 @@ class Main: Logging {
             launch {
                 logExceptions {
                     Bot(
-                        BotConfiguration(general!!.host!!, general.username!!, general.password!!, general.ignoredChannels!!, general.botId!!, 8082, general.logRequests ?: false),
+                        botConfiguration,
                         MessageHandler(),
                         UserValidator(),
                         BotHealthChecker()
